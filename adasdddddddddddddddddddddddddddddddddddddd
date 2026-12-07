@@ -1,0 +1,103 @@
+
+local Players = game:GetService("Players")
+local TextChatService = game:GetService("TextChatService")
+
+local player = Players.LocalPlayer
+local busy = false
+
+local commands = {
+    ";rocket",
+    ";ragdoll",
+    ";balloon",
+    ";inverse",
+    ";nightvision",
+    ";jail",
+    ";tiny",
+    ";jumpscare",
+    ";morph"
+}
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "NearestAdminCommands"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local button = Instance.new("TextButton")
+button.Size = UDim2.fromOffset(100, 28)
+button.Position = UDim2.new(0, 20, 0.5, 0)
+button.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+button.TextColor3 = Color3.fromRGB(255, 140, 0)
+button.Text = "RUN COMMANDS"
+button.TextSize = 11
+button.Font = Enum.Font.GothamBold
+button.Parent = gui
+
+Instance.new("UICorner", button).CornerRadius = UDim.new(0, 7)
+
+local function getNearestPlayer()
+    local character = player.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not root then return nil end
+
+    local nearest = nil
+    local distance = math.huge
+
+    for _, target in ipairs(Players:GetPlayers()) do
+        if target ~= player and target.Character then
+            local targetRoot = target.Character:FindFirstChild("HumanoidRootPart")
+
+            if targetRoot then
+                local dist = (root.Position - targetRoot.Position).Magnitude
+
+                if dist < distance then
+                    distance = dist
+                    nearest = target
+                end
+            end
+        end
+    end
+
+    return nearest
+end
+
+local function sendMessage(message)
+    local channels = TextChatService:FindFirstChild("TextChannels")
+    local channel = channels and channels:FindFirstChild("RBXGeneral")
+
+    if not channel then
+        return false
+    end
+
+    local success = pcall(function()
+        channel:SendAsync(message)
+    end)
+
+    return success
+end
+
+button.MouseButton1Click:Connect(function()
+    if busy then return end
+    busy = true
+
+    local target = getNearestPlayer()
+
+    if not target then
+        button.Text = "NO PLAYER FOUND"
+        task.wait(1)
+        button.Text = "RUN COMMANDS"
+        busy = false
+        return
+    end
+
+    button.Text = "SENDING..."
+
+    for _, command in ipairs(commands) do
+        sendMessage(command .. " " .. target.Name)
+        task.wait(0.05)
+    end
+
+    button.Text = "SENT ONCE"
+    task.wait(2)
+    button.Text = "RUN COMMANDS"
+    busy = false
+end)
