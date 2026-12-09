@@ -1,5 +1,5 @@
 --=====================================================================
--- CocoX.wtf Defender
+-- CocoX.wtf Defenderl
 -- Monitors your base and displays defender status.
 --=====================================================================
 
@@ -798,29 +798,46 @@ end
 -- Kick on steal (self)
 --=====================================================================
 local function startKickOnSteal()
+	local kicking = false
+	local hooked = {}
+	local keyword = "you stole"
+	local kickReason = "CocoX.wtf Best Steal LOL"
+
+	local function checkText(obj)
+		if kicking or not (kickOnStealEnabled or spamNoKickEnabled) then return end
+		if not (obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox")) then return end
+
+		local ok, value = pcall(function()
+			return obj.Text
+		end)
+		if not ok or type(value) ~= "string" then return end
+
+		if value:lower():find(keyword, 1, true) then
+			kicking = true
+			LocalPlayer:Kick(kickReason)
+		end
+	end
+
+	local function watchTextObject(obj)
+		if hooked[obj] then return end
+		if not (obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox")) then return end
+		hooked[obj] = true
+		checkText(obj)
+		obj:GetPropertyChangedSignal("Text"):Connect(function()
+			checkText(obj)
+		end)
+	end
+
 	task.spawn(function()
 		local playerGui = LocalPlayer:FindFirstChild("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
 		if not playerGui then return end
-		local notificationGui = playerGui:WaitForChild("Notification", 9e9)
-		if not notificationGui then return end
-		local notifications = notificationGui:WaitForChild("Notification", 9e9)
-		if not notifications then return end
 
-		notifications.ChildAdded:Connect(function(child)
-			if not kickOnStealEnabled then return end
+		for _, obj in ipairs(playerGui:GetDescendants()) do
+			watchTextObject(obj)
+		end
 
-			local text = ""
-			pcall(function()
-				text = child.Text
-			end)
-			if type(text) ~= "string" or text:sub(1, 11) ~= "You stole <" then return end
-
-			task.spawn(function()
-				repeat task.wait() until not LocalPlayer:GetAttribute("Stealing")
-				if kickOnStealEnabled then
-					LocalPlayer:Kick("CocoX.wtf Best Steal LOL")
-				end
-			end)
+		playerGui.DescendantAdded:Connect(function(obj)
+			watchTextObject(obj)
 		end)
 	end)
 end
