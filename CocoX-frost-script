@@ -2,7 +2,7 @@
 -- CocoX.wtf
 -- Base defender + auto grab. Orange UI.
 -- Detects who is stealing from your base and punishes them.
--- Auto-grabs from other plots while the toggle is on.
+-- Auto-grabs from other plots while the toggle is
 --=====================================================================
 
 if not game:IsLoaded() then
@@ -1669,19 +1669,32 @@ local function makeQuickButtonDraggable(button, key, onTap)
 	local moved = false
 	local lastTapAt = 0
 	local lastDragAt = 0
-	local TAP_MOVE_LIMIT = 14
+	local TAP_MOVE_LIMIT = 16
 
 	local function isPress(input)
 		return input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch
 	end
 
-	-- Debounced so the UIS path and the GuiButton path can't double-fire.
+	-- Single exit path. Reads `moved` first so a drag release NEVER fires the
+	-- tap action, even when a mobile executor delivers Activated before UIS
+	-- InputEnded or swallows InputEnded entirely and leaves state stuck.
 	local function tap()
+		local wasMoved = moved
 		pressInput = nil
 		pressStart = nil
 		pressPos = nil
-		if tick() - lastDragAt < 0.25 then return end
+		moved = false
+
+		if wasMoved then
+			lastDragAt = tick()
+			clampQuickButton(button)
+			quickButtonPositions[key] = captureQuickPosition(button)
+			saveConfig()
+			return
+		end
+
+		if tick() - lastDragAt < 0.5 then return end
 		if tick() - lastTapAt < 0.2 then return end
 		lastTapAt = tick()
 		onTap()
@@ -1705,8 +1718,7 @@ local function makeQuickButtonDraggable(button, key, onTap)
 		if not (isMouseMove or isSameTouch) then return end
 
 		local delta = input.Position - pressStart
-		-- Mobile fingers jitter; a bigger threshold keeps taps from being
-		-- treated as drags on Delta/Android.
+		-- Mobile fingers jitter; threshold keeps taps from being read as drags.
 		if math.abs(delta.X) > TAP_MOVE_LIMIT or math.abs(delta.Y) > TAP_MOVE_LIMIT then
 			moved = true
 		end
@@ -1726,23 +1738,12 @@ local function makeQuickButtonDraggable(button, key, onTap)
 		local endedTouch = input == pressInput and input.UserInputType == Enum.UserInputType.Touch
 		if not (endedMouse or endedTouch) then return end
 
-		pressInput = nil
-		pressStart = nil
-		pressPos = nil
-
-		if moved then
-			lastDragAt = tick()
-			moved = false
-			clampQuickButton(button)
-			quickButtonPositions[key] = captureQuickPosition(button)
-			saveConfig()
-		else
-			tap()
-		end
+		-- tap() decides drag vs tap from `moved`; no separate branch here.
+		tap()
 	end)
 
-	-- Some mobile executors swallow the UIS touch end on GuiButtons. These
-	-- fire on tap and are debounced with the path above.
+	-- Some mobile executors fire these BEFORE UIS InputEnded, or in place of
+	-- it. Both route through tap(), which bails on a drag.
 	button.Activated:Connect(tap)
 	button.MouseButton1Click:Connect(tap)
 end
