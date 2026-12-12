@@ -3,6 +3,7 @@
 -- Base defender + auto grab. Orange UI.
 -- Detects who is stealing from your base and punishes them.
 -- Auto-grabs from other plots while the toggle is
+-- creds to rez for ui and more
 --=====================================================================
 
 if not game:IsLoaded() then
