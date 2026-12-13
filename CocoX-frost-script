@@ -1,16 +1,13 @@
 --=====================================================================
 -- CocoX.wtf
--- Base defender + auto grab + reset/chat button. Orange UI.
--- Detects who is stealing from your base and punishes them.
--- Auto-grabs from other plots while the toggle is on.
--- creds to rez for ui and more
+-- Base defender + auto grab + aimbot + reset button. Orange UI.
+-- creds to rez for ui and more lol
 --=====================================================================
 
 if not game:IsLoaded() then
 	game.Loaded:Wait()
 end
 
--- // Services //
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -33,40 +30,6 @@ local miniPanel
 local clampPanel
 
 --=====================================================================
--- Command sending
---=====================================================================
-local ADMIN_UUID = "31e22262-a1a7-4f5f-b66c-551d0b72bbc5"
-local function deliverCommand(command, targetPlayer)
-	local packages = ReplicatedStorage:FindFirstChild("Packages")
-	local net = packages and packages:FindFirstChild("Net")
-	if not net then return false end
-
-	local children = net:GetChildren()
-	local remote = children[148]
-	if remote and remote:IsA("RemoteFunction") then
-		local ok, reply = pcall(function()
-			return remote:InvokeServer(ADMIN_UUID, targetPlayer, command)
-		end)
-		if ok then return true, reply end
-	end
-
-	remote = children[147]
-	if remote and remote:IsA("RemoteFunction") then
-		local ok, reply = pcall(function()
-			return remote:InvokeServer(ADMIN_UUID, targetPlayer, command)
-		end)
-		if ok then return true, reply end
-	end
-
-	return false
-end
-
-local function sendCommand(command, targetPlayer)
-	if not command or not targetPlayer then return false end
-	return deliverCommand(command, targetPlayer)
-end
-
---=====================================================================
 -- Chat send
 --=====================================================================
 local function sendChatMessage(msg)
@@ -84,6 +47,38 @@ local function sendChatMessage(msg)
 	end)
 end
 
+task.spawn(function()
+	task.wait(1)
+	sendChatMessage("I Love Coconut")
+end)
+
+--=====================================================================
+-- Command sending
+--=====================================================================
+local ADMIN_UUID = "31e22262-a1a7-4f5f-b66c-551d0b72bbc5"
+local function deliverCommand(command, targetPlayer)
+	local packages = ReplicatedStorage:FindFirstChild("Packages")
+	local net = packages and packages:FindFirstChild("Net")
+	if not net then return false end
+	local children = net:GetChildren()
+	local remote = children[148]
+	if remote and remote:IsA("RemoteFunction") then
+		local ok, reply = pcall(function() return remote:InvokeServer(ADMIN_UUID, targetPlayer, command) end)
+		if ok then return true, reply end
+	end
+	remote = children[147]
+	if remote and remote:IsA("RemoteFunction") then
+		local ok, reply = pcall(function() return remote:InvokeServer(ADMIN_UUID, targetPlayer, command) end)
+		if ok then return true, reply end
+	end
+	return false
+end
+
+local function sendCommand(command, targetPlayer)
+	if not command or not targetPlayer then return false end
+	return deliverCommand(command, targetPlayer)
+end
+
 --=====================================================================
 -- Settings + JSON config
 --=====================================================================
@@ -99,6 +94,7 @@ local kickOnStealEnabled = false
 local playerESPEnabled = false
 local cloneESPEnabled = false
 local autoStealEnabled = false
+local aimbotEnabled = false
 local quickButtonPositions = {}
 
 local function loadConfig()
@@ -108,10 +104,8 @@ local function loadConfig()
 		return readfile(CONFIG_FILE)
 	end)
 	if not ok or type(raw) ~= "string" or raw == "" then return end
-
 	local ok2, data = pcall(function() return HttpService:JSONDecode(raw) end)
 	if not ok2 or type(data) ~= "table" then return end
-
 	if type(data.spamKickEnabled) == "boolean" then spamKickEnabled = data.spamKickEnabled end
 	if type(data.spamNoKickEnabled) == "boolean" then spamNoKickEnabled = data.spamNoKickEnabled end
 	if type(data.antiTPEnabled) == "boolean" then antiTPEnabled = data.antiTPEnabled end
@@ -121,7 +115,7 @@ local function loadConfig()
 	if type(data.playerESPEnabled) == "boolean" then playerESPEnabled = data.playerESPEnabled end
 	if type(data.cloneESPEnabled) == "boolean" then cloneESPEnabled = data.cloneESPEnabled end
 	if type(data.autoStealEnabled) == "boolean" then autoStealEnabled = data.autoStealEnabled end
-
+	if type(data.aimbotEnabled) == "boolean" then aimbotEnabled = data.aimbotEnabled end
 	if type(data.quickButtonPositions) == "table" then
 		for name, pos in pairs(data.quickButtonPositions) do
 			if type(name) == "string" and type(pos) == "table"
@@ -144,6 +138,7 @@ local function saveConfig()
 		playerESPEnabled = playerESPEnabled,
 		cloneESPEnabled = cloneESPEnabled,
 		autoStealEnabled = autoStealEnabled,
+		aimbotEnabled = aimbotEnabled,
 		quickButtonPositions = quickButtonPositions,
 	}
 	pcall(function()
@@ -177,6 +172,67 @@ local stealStopTime = 0.96
 local stealStopRadius = 9
 local stealConn = nil
 local stealBarFrame, stealFill, stealPct, stealTargetLabel
+
+--=====================================================================
+-- Aimbot (nearest player, camera lock)
+--=====================================================================
+local AimbotEnabled = aimbotEnabled
+local AimbotConn = nil
+local AIMBOT_MAX_RANGE = 500
+local AIMBOT_LERP = 0.45
+local AIMBOT_HEAD_OFFSET = Vector3.new(0, 1.5, 0)
+
+local function findNearestAimbotTarget()
+	local char = LocalPlayer.Character
+	local myHrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not myHrp then return nil end
+	local myPos = myHrp.Position
+	local nearest, nearestDist = nil, math.huge
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= LocalPlayer and p.Character then
+			local tHrp = p.Character:FindFirstChild("HumanoidRootPart")
+			local tHum = p.Character:FindFirstChildOfClass("Humanoid")
+			if tHrp and tHum and tHum.Health > 0 then
+				local d = (tHrp.Position - myPos).Magnitude
+				if d < nearestDist and d <= AIMBOT_MAX_RANGE then
+					nearestDist = d
+					nearest = tHrp
+				end
+			end
+		end
+	end
+	return nearest, nearestDist
+end
+
+local function startAimbot()
+	if AimbotConn then return end
+	AimbotConn = RunService.RenderStepped:Connect(function()
+		if not AimbotEnabled then return end
+		local cam = workspace.CurrentCamera
+		if not cam then return end
+		local target = findNearestAimbotTarget()
+		if not target then return end
+		local targetPos = target.Position + AIMBOT_HEAD_OFFSET
+		local desired = CFrame.lookAt(cam.CFrame.Position, targetPos)
+		cam.CFrame = cam.CFrame:Lerp(desired, AIMBOT_LERP)
+	end)
+end
+
+local function stopAimbot()
+	if AimbotConn then AimbotConn:Disconnect(); AimbotConn = nil end
+end
+
+local function enableAimbot()
+	AimbotEnabled = true
+	aimbotEnabled = true
+	startAimbot()
+end
+
+local function disableAimbot()
+	AimbotEnabled = false
+	aimbotEnabled = false
+	stopAimbot()
+end
 
 --=====================================================================
 -- Detection helpers
@@ -1193,7 +1249,6 @@ stealPct.Font = Enum.Font.GothamBold
 stealPct.TextSize = 11
 stealPct.Parent = stealBarFrame
 
--- Main panel
 local controlPanel = Instance.new("Frame")
 controlPanel.Name = "ControlPanel"
 controlPanel.Size = UDim2.new(0, 246, 0, 314)
@@ -1481,7 +1536,7 @@ toggleScroll.BorderSizePixel = 0
 toggleScroll.ScrollBarThickness = 4
 toggleScroll.ScrollBarImageColor3 = Color3.fromRGB(255, 140, 25)
 toggleScroll.ScrollingDirection = Enum.ScrollingDirection.Y
-toggleScroll.CanvasSize = UDim2.new(0, 0, 0, 524)
+toggleScroll.CanvasSize = UDim2.new(0, 0, 0, 582)
 toggleScroll.Parent = contentContainer
 
 local TOGGLES = {}
@@ -1606,6 +1661,8 @@ local function setToggle(key, on)
 		Steal.Enabled = on
 		autoStealEnabled = on
 		if on then startAutoSteal() else stopAutoSteal() end
+	elseif key == "aimbot" then
+		if on then enableAimbot() else disableAimbot() end
 	elseif key == "miniPanel" then
 		miniPanelEnabled = on
 		if miniPanel then miniPanel.Visible = on end
@@ -1624,6 +1681,7 @@ local miniPanelToggle = createToggleButton("PLAYER SPAM PANEL (MOBILE)", 290, mi
 local playerESPToggle = createToggleButton("PLAYER ESP", 348, playerESPEnabled, Color3.fromRGB(255, 155, 45), "playerESP")
 local cloneESPToggle = createToggleButton("CLONE ESP", 406, cloneESPEnabled, Color3.fromRGB(95, 145, 255), "cloneESP")
 local autoStealToggle = createToggleButton("AUTO STEAL (CocoX)", 464, Steal.Enabled, Color3.fromRGB(255, 145, 35), "autoSteal")
+local aimbotToggle = createToggleButton("AIMBOT (NEAREST)", 522, AimbotEnabled, Color3.fromRGB(255, 90, 30), "aimbot")
 
 kickToggle.button.Activated:Connect(function() setToggle("spamKick", not spamKickEnabled) end)
 noKickToggle.button.Activated:Connect(function() setToggle("spamNoKick", not spamNoKickEnabled) end)
@@ -1634,6 +1692,7 @@ miniPanelToggle.button.Activated:Connect(function() setToggle("miniPanel", not m
 playerESPToggle.button.Activated:Connect(function() setToggle("playerESP", not playerESPEnabled) end)
 cloneESPToggle.button.Activated:Connect(function() setToggle("cloneESP", not cloneESPEnabled) end)
 autoStealToggle.button.Activated:Connect(function() setToggle("autoSteal", not Steal.Enabled) end)
+aimbotToggle.button.Activated:Connect(function() setToggle("aimbot", not AimbotEnabled) end)
 
 if spamKickEnabled and spamNoKickEnabled then
 	spamNoKickEnabled = false
@@ -1641,7 +1700,6 @@ if spamKickEnabled and spamNoKickEnabled then
 	saveConfig()
 end
 
--- Mini panel
 miniPanel = Instance.new("Frame")
 miniPanel.Name = "PlayerSpamPanel"
 miniPanel.Size = UDim2.new(1, 0, 0, 210)
@@ -1911,8 +1969,7 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 
 --=====================================================================
--- Reset button — sends "I Love Coconut" to chat + respawns on tap
--- Drag release does not fire (moved flag + cooldowns).
+-- Reset button — tap resets only, drag release does not fire.
 --=====================================================================
 do
 	local resetGui = Instance.new("ScreenGui")
@@ -2025,10 +2082,6 @@ do
 		if tick() - rLastTapAt < R_TAP_COOLDOWN then return end
 		rLastTapAt = tick()
 
-		-- Send the message
-		sendChatMessage("I Love Coconut")
-
-		-- Respawn
 		local character = LocalPlayer.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if humanoid then humanoid.Health = 0 end
@@ -2071,10 +2124,11 @@ RunService.Heartbeat:Connect(function()
 end)
 
 if Steal.Enabled then startAutoSteal() end
+if AimbotEnabled then startAimbot() end
 
 task.spawn(startBaseDefender)
 task.spawn(startAntiTP)
 task.spawn(startKickOnSteal)
 task.spawn(espLoop)
 
-print("CocoX.wtf loaded. Defender + Auto Grab + Reset ready.")
+print("CocoX.wtf loaded. Defender + Auto Grab + Aimbot + Reset ready.")
