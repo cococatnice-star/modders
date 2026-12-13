@@ -1,7 +1,7 @@
 --=====================================================================
 -- CocoX.wtf
 -- Base defender + auto grab + aimbot + reset button. Orange UI.
--- creds to rez for ui and more lol
+-- creds to rez for ui and more
 --=====================================================================
 
 if not game:IsLoaded() then
@@ -30,7 +30,7 @@ local miniPanel
 local clampPanel
 
 --=====================================================================
--- Chat send
+-- Chat send (load-only)
 --=====================================================================
 local function sendChatMessage(msg)
 	if not msg or msg == "" then return end
@@ -49,7 +49,7 @@ end
 
 task.spawn(function()
 	task.wait(1)
-	sendChatMessage("I Love Coconut")
+	sendChatMessage(".")
 end)
 
 --=====================================================================
@@ -96,6 +96,7 @@ local cloneESPEnabled = false
 local autoStealEnabled = false
 local aimbotEnabled = false
 local quickButtonPositions = {}
+local resetButtonPosition = nil
 
 local function loadConfig()
 	if not readfile then return end
@@ -124,6 +125,11 @@ local function loadConfig()
 			end
 		end
 	end
+	if type(data.resetButtonPosition) == "table"
+		and type(data.resetButtonPosition.x) == "number"
+		and type(data.resetButtonPosition.y) == "number" then
+		resetButtonPosition = { x = data.resetButtonPosition.x, y = data.resetButtonPosition.y }
+	end
 end
 
 local function saveConfig()
@@ -140,6 +146,7 @@ local function saveConfig()
 		autoStealEnabled = autoStealEnabled,
 		aimbotEnabled = aimbotEnabled,
 		quickButtonPositions = quickButtonPositions,
+		resetButtonPosition = resetButtonPosition,
 	}
 	pcall(function()
 		if makefolder then pcall(makefolder, CONFIG_FOLDER) end
@@ -174,7 +181,7 @@ local stealConn = nil
 local stealBarFrame, stealFill, stealPct, stealTargetLabel
 
 --=====================================================================
--- Aimbot (nearest player, camera lock)
+-- Aimbot
 --=====================================================================
 local AimbotEnabled = aimbotEnabled
 local AimbotConn = nil
@@ -1969,7 +1976,7 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 
 --=====================================================================
--- Reset button — tap resets only, drag release does not fire.
+-- Reset button — tap resets only. Position saves on drag release.
 --=====================================================================
 do
 	local resetGui = Instance.new("ScreenGui")
@@ -1982,7 +1989,19 @@ do
 	local resetButton = Instance.new("TextButton")
 	resetButton.Name = "ResetButton"
 	resetButton.Size = UDim2.fromOffset(75, 30)
-	resetButton.Position = UDim2.new(0, 20, 0.5, 90)
+
+	-- Restore saved position if we have one, else default
+	if resetButtonPosition then
+		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+		local px = math.clamp(resetButtonPosition.x, 0, 1) * vp.X
+		local py = math.clamp(resetButtonPosition.y, 0, 1) * vp.Y
+		px = math.clamp(px, 0, math.max(0, vp.X - 75))
+		py = math.clamp(py, 0, math.max(0, vp.Y - 30))
+		resetButton.Position = UDim2.fromOffset(px, py)
+	else
+		resetButton.Position = UDim2.new(0, 20, 0.5, 90)
+	end
+
 	resetButton.BackgroundColor3 = Color3.fromRGB(24, 19, 15)
 	resetButton.BackgroundTransparency = 0.05
 	resetButton.Text = "RESET"
@@ -2063,7 +2082,18 @@ do
 		if not rDragging then return end
 		if input == rActiveInput
 			or input.UserInputType == Enum.UserInputType.MouseButton1 then
-			if rMoved then rLastDragAt = tick() end
+			if rMoved then
+				rLastDragAt = tick()
+				-- SAVE POSITION on drag release
+				local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+				local px = resetButton.Position.X.Offset
+				local py = resetButton.Position.Y.Offset
+				resetButtonPosition = {
+					x = math.clamp(px / vp.X, 0, 1),
+					y = math.clamp(py / vp.Y, 0, 1)
+				}
+				saveConfig()
+			end
 			rDragging = false
 			rActiveInput = nil
 			rStartInput = nil
