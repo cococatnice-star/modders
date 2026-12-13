@@ -1,7 +1,7 @@
 --=====================================================================
 -- CocoX.wtf
 -- Base defender + auto grab + aimbot + reset button. Orange UI.
--- creds to rez for ui and moreaaaaaaaaaaaaaaa
+-- creds to rez for ui and moreaaawdaa
 --=====================================================================
 
 if not game:IsLoaded() then
