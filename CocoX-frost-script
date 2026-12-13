@@ -49,7 +49,6 @@ end
 
 task.spawn(function()
 	task.wait(1)
-	sendChatMessage(".")
 end)
 
 --=====================================================================
