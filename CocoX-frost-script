@@ -1,7 +1,7 @@
 --=====================================================================
 -- CocoX.wtf
 -- Base defender + auto grab + aimbot + reset button. Orange UI.
--- creds to rez for ui and moreaaawdaa
+-- creds to rez for ui and more lolaa
 --=====================================================================
 
 if not game:IsLoaded() then
@@ -30,7 +30,7 @@ local miniPanel
 local clampPanel
 
 --=====================================================================
--- Chat send (load-only)
+-- Chat send
 --=====================================================================
 local function sendChatMessage(msg)
 	if not msg or msg == "" then return end
@@ -49,10 +49,18 @@ end
 
 task.spawn(function()
 	task.wait(1)
+	sendChatMessage("I Love Coconut")
 end)
 
+-- Chat admin command helper — used by ap closest + defender.
+local function sendChatCommand(command, targetPlayer)
+	if not command or not targetPlayer then return end
+	local name = type(targetPlayer) == "string" and targetPlayer or targetPlayer.Name
+	sendChatMessage("/" .. command .. " " .. name)
+end
+
 --=====================================================================
--- Command sending
+-- Command sending (remote — kept for spam panel)
 --=====================================================================
 local ADMIN_UUID = "31e22262-a1a7-4f5f-b66c-551d0b72bbc5"
 local function deliverCommand(command, targetPlayer)
@@ -180,7 +188,7 @@ local stealConn = nil
 local stealBarFrame, stealFill, stealPct, stealTargetLabel
 
 --=====================================================================
--- Aimbot
+-- Aimbot (nearest player, camera lock)
 --=====================================================================
 local AimbotEnabled = aimbotEnabled
 local AimbotConn = nil
@@ -500,7 +508,7 @@ local function isCommandOnCooldown(cmdName)
 end
 
 --=====================================================================
--- Punishment
+-- Punishment — DEFENDER now sends chat commands, not remote invokes
 --=====================================================================
 local function executeDefense(targetPlayerName, shouldKick)
 	if tick() < defenseArmedAt then return end
@@ -510,24 +518,16 @@ local function executeDefense(targetPlayerName, shouldKick)
 	if punishedPlayers[targetPlayerName] then return end
 	local targetPlayer = findPlayerByName(targetPlayerName)
 	if not targetPlayer then return end
-	local sent = false
-	local balloonOk, balloonReply = sendCommand("balloon", targetPlayer)
-	if balloonOk and balloonReply ~= false then sent = true
-	else
-		local ragdollOk, ragdollReply = sendCommand("ragdoll", targetPlayer)
-		if ragdollOk and ragdollReply ~= false then sent = true
-		else
-			local tinyOk = sendCommand("tiny", targetPlayer)
-			local inverseOk = sendCommand("inverse", targetPlayer)
-			sent = tinyOk or inverseOk or balloonOk or ragdollOk
-		end
-	end
-	if not sent then return end
+
+	-- Chat-based punishment
+	sendChatCommand("balloon", targetPlayer)
+
 	punishedPlayers[targetPlayerName] = true
 	task.delay(10, function() punishedPlayers[targetPlayerName] = nil end)
+
 	if shouldKick and canKick() then
 		task.wait(0.1)
-		sendCommand("kick", targetPlayer)
+		sendChatCommand("kick", targetPlayer)
 	end
 end
 
@@ -542,13 +542,13 @@ local function executeAntiTP(targetPlayerName)
 		antiTPCooldowns[targetPlayerName] = nil
 		return
 	end
-	sendCommand("balloon", targetPlayer)
+	sendChatCommand("balloon", targetPlayer)
 	task.wait(0.02)
-	sendCommand("jail", targetPlayer)
+	sendChatCommand("jail", targetPlayer)
 end
 
 --=====================================================================
--- Manual player spam
+-- Manual player spam — still uses remote
 --=====================================================================
 local SPAM_PRIMARY = {"tiny", "rocket", "inverse"}
 local SPAM_ALL = {"tiny", "rocket", "inverse", "balloon", "ragdoll", "jail", "morph", "jumpscare", "kick"}
@@ -608,7 +608,7 @@ local function startKickOnSteal()
 end
 
 --=====================================================================
--- AP closest
+-- AP closest — now sends chat commands
 --=====================================================================
 local function getPlayersByDistance()
 	local character = LocalPlayer.Character
@@ -635,7 +635,7 @@ local function apClosest()
 	local first = closest[1] and closest[1].player
 	if not first then warn("CocoX.wtf: no players nearby"); return end
 	for _, command in ipairs({"tiny", "rocket", "inverse"}) do
-		sendCommand(command, first)
+		sendChatCommand(command, first)
 	end
 end
 
@@ -1989,7 +1989,6 @@ do
 	resetButton.Name = "ResetButton"
 	resetButton.Size = UDim2.fromOffset(75, 30)
 
-	-- Restore saved position if we have one, else default
 	if resetButtonPosition then
 		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
 		local px = math.clamp(resetButtonPosition.x, 0, 1) * vp.X
@@ -2083,7 +2082,6 @@ do
 			or input.UserInputType == Enum.UserInputType.MouseButton1 then
 			if rMoved then
 				rLastDragAt = tick()
-				-- SAVE POSITION on drag release
 				local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
 				local px = resetButton.Position.X.Offset
 				local py = resetButton.Position.Y.Offset
